@@ -48,7 +48,14 @@ impl InboundPassthrough {
             .map_err(|e| Error::Bind(pi.cfg.inbound_plaintext_addr, e))?;
         listener.set_socket_options(Some(pi.cfg.socket_config));
 
-        let enable_orig_src = super::maybe_set_transparent(&pi, &listener)?;
+        let enable_orig_src = if pi.cfg.use_tproxy {
+            // TPROXY mode: always set IP_TRANSPARENT on listener so it can accept
+            // connections on any destination IP (not just our own).
+            listener.set_transparent()?;
+            true
+        } else {
+            super::maybe_set_transparent(&pi, &listener)?
+        };
 
         info!(
             address=%listener.local_addr(),
@@ -226,7 +233,12 @@ impl InboundPassthrough {
             }
         };
 
-        let orig_src = if enable_orig_src {
+        let orig_src = if enable_orig_src && !pi.cfg.use_tproxy {
+            // In TPROXY mode, don't use original source IP for outbound connections.
+            // The client's IP belongs to a different network namespace and binding to it
+            // via IP_FREEBIND would cause routing failures. TPROXY only needs
+            // IP_TRANSPARENT on the listener (for accepting redirected connections),
+            // not on outbound connections.
             Some(source_addr.ip())
         } else {
             None
