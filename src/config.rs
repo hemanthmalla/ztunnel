@@ -69,6 +69,7 @@ const CONNECTION_TERMINATION_DEADLINE: &str = "CONNECTION_TERMINATION_DEADLINE";
 // (Our forceful shutdown is more graceful than a SIGKILL, as we can close connections cleanly).
 const TERMINATION_GRACE_PERIOD_SECONDS: &str = "TERMINATION_GRACE_PERIOD_SECONDS";
 const ENABLE_ORIG_SRC: &str = "ENABLE_ORIG_SRC";
+const USE_TPROXY: &str = "USE_TPROXY";
 const PROXY_CONFIG: &str = "PROXY_CONFIG";
 const IPV6_ENABLED: &str = "IPV6_ENABLED";
 
@@ -324,6 +325,11 @@ pub struct Config {
     // path to CRL file; if set, enables CRL checking
     pub crl_path: Option<PathBuf>,
     pub enable_enhanced_baggage: bool,
+    /// When true, use TPROXY-style destination resolution: read the original
+    /// destination from the socket's local address instead of SO_ORIGINAL_DST.
+    /// This is needed when sockmap BPF redirect (rather than iptables REDIRECT)
+    /// is used for traffic capture, because sockmap doesn't perform NAT.
+    pub use_tproxy: bool,
 }
 
 #[derive(serde::Serialize, Clone, Copy, Debug)]
@@ -884,6 +890,7 @@ pub fn construct_config(pc: ProxyConfig) -> Result<Config, Error> {
             .filter(|s| !s.is_empty())
             .map(PathBuf::from),
         enable_enhanced_baggage: parse_default(ENABLE_ENHANCED_BAGGAGE, true)?,
+        use_tproxy: parse_default(USE_TPROXY, false)?,
     })
 }
 

@@ -129,7 +129,14 @@ impl InboundPassthrough {
         enable_orig_src: bool,
     ) {
         let start = Instant::now();
-        let dest_addr = socket::orig_dst_addr_or_default(&inbound_stream);
+        let dest_addr = if pi.cfg.use_tproxy {
+            // TPROXY / sockmap mode: the socket's local address IS the original
+            // destination (no NAT rewrite occurred). This is used when sockmap BPF
+            // redirect captures traffic instead of iptables REDIRECT.
+            socket::to_canonical(inbound_stream.local_addr().expect("must get local address"))
+        } else {
+            socket::orig_dst_addr_or_default(&inbound_stream)
+        };
         // Check if it is an illegal call to ourself, which could trampoline to illegal addresses or
         // lead to infinite loops
         let illegal_call = pi.cfg.illegal_ports.contains(&dest_addr.port());
